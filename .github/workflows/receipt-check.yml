@@ -1,0 +1,27 @@
+name: Check download receipt transport
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Check anonymous asset download and counter
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          asset="repos/$GITHUB_REPOSITORY/releases/assets/837656494"
+          before=$(gh api "$asset" --jq .download_count)
+          url=$(gh api "$asset" --jq .browser_download_url)
+          curl --fail --silent --show-error --location --max-time 35 "$url" -o /tmp/dst-receipt
+          grep -q "Counting test fixture" /tmp/dst-receipt
+          echo "Anonymous release asset delivered. Start count: $before"
+          for i in $(seq 1 25); do
+            next=$(gh api "$asset" --jq .download_count)
+            if [ "$next" -gt "$before" ]; then echo "Verified GitHub counter $before -> $next"; exit 0; fi
+            sleep 6
+          done
+          echo "GitHub asset count did not refresh in the observation window"
+          exit 1
